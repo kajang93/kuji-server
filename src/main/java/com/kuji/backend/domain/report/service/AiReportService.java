@@ -1,5 +1,6 @@
 package com.kuji.backend.domain.report.service;
 
+import com.kuji.backend.domain.analytics.FunnelService;
 import com.kuji.backend.domain.kuji.repository.DrawHistoryRepository;
 import com.kuji.backend.domain.member.repository.MemberRepository;
 import com.kuji.backend.global.infra.ExternalApiHttpClient;
@@ -32,6 +33,7 @@ public class AiReportService {
     private final DrawHistoryRepository drawHistoryRepository;
     private final MetricoolWebsiteClient metricoolWebsiteClient;
     private final ThreadsCommentStatsService threadsCommentStatsService;
+    private final FunnelService funnelService;
 
     @Value("${gemini.api-key}")
     private String geminiKey;
@@ -59,9 +61,10 @@ public class AiReportService {
             long newUsers = memberRepository.countMembersCreatedBetween(start, end);
             long newDraws = drawHistoryRepository.countDrawsCreatedBetween(start, end);
 
-            String websiteStats = metricoolWebsiteClient.fetchDailyStats(reportDate)
-                    .map(stats -> String.format("• 방문자. %d명\n• 페이지뷰. %d회", stats.visitors(), stats.pageViews()))
-                    .orElse("• 방문자·페이지뷰. 미집계 (Metricool API 설정 또는 조회 확인 필요).");
+            // 방문 수는 앱이 직접 모으는 집계(브라우저 세션·일자 단위 중복 제거)를 기본으로 쓰고, 메트리쿨이 설정돼 있으면 함께 보여준다.
+            String websiteStats = ownVisitStats(reportDate) + metricoolWebsiteClient.fetchDailyStats(reportDate)
+                    .map(stats -> String.format("\n• 메트리쿨 방문자. %d명 / 페이지뷰. %d회", stats.visitors(), stats.pageViews()))
+                    .orElse("");
 
             String commentStats = threadsCommentStatsService.fetchDailyStats(reportDate)
                     .map(stats -> String.format("• Threads 타인 댓글. %d개 (최근 30일 게시글 %d개에 전날 작성, 본인 댓글 제외).", stats.comments(), stats.posts()))
@@ -85,6 +88,31 @@ public class AiReportService {
             log.error("[운영 리포트] 통계 조회 또는 슬랙 발송에 실패했습니다. 오류 유형={}", e.getClass().getSimpleName());
             return false;
         }
+    }
+
+    private String ownVisitStats(LocalDate reportDate) {
+        try {
+            FunnelService.DailyVisits visits = funnelService.dailyVisits(reportDate);
+            String sources = visits.landingSources().stream()
+                    .map(source -> sourceLabel(source.source()) + " " + source.count())
+                    .reduce((a, b) -> a + " / " + b).orElse("없음");
+            return String.format("• 방문 (홈 진입·브라우저 세션 기준). %d회\n• 상품 상세 조회. %d회\n• 유입 경로. %s",
+                    visits.landingViews(), visits.itemViews(), sources);
+        } catch (RuntimeException e) {
+            log.warn("[운영 리포트] 자체 방문 집계를 조회하지 못했습니다. 오류 유형={}", e.getClass().getSimpleName());
+            return "• 방문. 미집계 (자체 방문 집계 조회 실패).";
+        }
+    }
+
+    private static String sourceLabel(FunnelService.Source source) {
+        return switch (source) {
+            case direct -> "직접";
+            case threads -> "Threads";
+            case kakao -> "카카오";
+            case naver -> "네이버";
+            case google -> "구글";
+            case other -> "기타";
+        };
     }
 
     private String askGemini(String stats) {
