@@ -43,6 +43,8 @@ jobs:
           PORTONE_API_SECRET: ${{ secrets.PORTONE_API_SECRET }}
           PORTONE_LIVE: ${{ secrets.PORTONE_LIVE }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          METRICOOL_API_TOKEN: ${{ secrets.METRICOOL_API_TOKEN }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -72,6 +74,8 @@ jobs:
               ("PORTONE_API_SECRET", "portone", "api-secret"),
               ("PORTONE_LIVE", "portone", "live"),
               ("SLACK_WEBHOOK_URL", "slack", "webhook-url"),
+              ("METRICOOL_API_TOKEN", "metricool", "api-token"),
+              ("GEMINI_MODEL", "gemini", "model"),
           ):
               value = os.environ.get(env_key, "").strip()
               if value:

@@ -34,7 +34,7 @@ public class ThreadsContentService {
 
     @Value("${gemini.api-key:mock}")
     private String geminiApiKey;
-    @Value("${gemini.model:gemini-1.5-flash}")
+    @Value("${gemini.model:gemini-flash-latest}")
     private String geminiModel;
     private final RestTemplate restTemplate = ExternalApiHttpClient.createRestTemplate();
 

@@ -75,7 +75,8 @@ management:
 
 gemini:
   api-key: ${GEMINI_API_KEY:mock}
-  model: ${GEMINI_MODEL:gemini-1.5-flash}
+  # 구글이 종료한 고정 버전(gemini-1.5-flash 등) 대신 최신 Flash 를 가리키는 별칭을 쓴다.
+  model: ${GEMINI_MODEL:gemini-flash-latest}
 
 groq:
   api-key: ${GROQ_API_KEY:mock}
