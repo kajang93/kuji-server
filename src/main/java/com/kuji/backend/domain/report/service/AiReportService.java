@@ -31,7 +31,6 @@ public class AiReportService {
 
     private final MemberRepository memberRepository;
     private final DrawHistoryRepository drawHistoryRepository;
-    private final MetricoolWebsiteClient metricoolWebsiteClient;
     private final ThreadsCommentStatsService threadsCommentStatsService;
     private final FunnelService funnelService;
 
@@ -61,10 +60,8 @@ public class AiReportService {
             long newUsers = memberRepository.countMembersCreatedBetween(start, end);
             long newDraws = drawHistoryRepository.countDrawsCreatedBetween(start, end);
 
-            // 방문 수는 앱이 직접 모으는 집계(브라우저 세션·일자 단위 중복 제거)를 기본으로 쓰고, 메트리쿨이 설정돼 있으면 함께 보여준다.
-            String websiteStats = ownVisitStats(reportDate) + metricoolWebsiteClient.fetchDailyStats(reportDate)
-                    .map(stats -> String.format("\n• 메트리쿨 방문자. %d명 / 페이지뷰. %d회", stats.visitors(), stats.pageViews()))
-                    .orElse("");
+            // 방문 수는 앱이 직접 모으는 집계(브라우저 세션·일자 단위 중복 제거)를 쓴다.
+            String websiteStats = ownVisitStats(reportDate);
 
             String commentStats = threadsCommentStatsService.fetchDailyStats(reportDate)
                     .map(stats -> String.format("• Threads 타인 댓글. %d개 (최근 30일 게시글 %d개에 전날 작성, 본인 댓글 제외).", stats.comments(), stats.posts()))

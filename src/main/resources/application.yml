@@ -101,7 +101,3 @@ kakao:
   rest-api-key: ${KAKAO_REST_API_KEY:}
   client-secret: ${KAKAO_CLIENT_SECRET:}
 
-metricool:
-  api-token: ${METRICOOL_API_TOKEN:}
-  user-id: ${METRICOOL_USER_ID:5400385}
-  blog-id: ${METRICOOL_BLOG_ID:6997151}
