@@ -154,6 +154,10 @@ public class MemberService {
         if (request.role() == com.kuji.backend.domain.member.enums.RoleType.ADMIN) {
             throw new org.springframework.security.access.AccessDeniedException("관리자 권한으로 가입할 수 없습니다.");
         }
+        // 이메일 가입은 서버에서도 비밀번호 규칙을 강제한다 (간편 로그인 가입은 비밀번호가 없다).
+        if (socialType == null || socialType == SocialType.LOCAL) {
+            com.kuji.backend.global.security.PasswordPolicy.validate(request.password());
+        }
 
         String businessNumber = null;
         if (request.role() == RoleType.BIZ) {
@@ -520,30 +524,16 @@ public class MemberService {
     }
 
     /**
-     * 비밀번호 초기화 (이메일, 전화번호 검증 후 임시 비밀번호로 변경)
-     */
-    @Transactional
-    public void resetPassword(String email, String phoneNumber) {
-        Member member = memberRepository.findByEmailAndPhoneNumber(email, phoneNumber)
-                .orElseThrow(() -> new IllegalArgumentException("일치하는 회원 정보가 없습니다."));
-        
-        // 💡 실무 표준 적용: 소셜 로그인 계정은 비밀번호 재설정을 원천 차단
-        if (member.getSocialType() != null && member.getSocialType() != SocialType.LOCAL) {
-            throw new IllegalArgumentException("해당 계정은 " + member.getSocialType().name() + " 간편 로그인으로 가입된 계정입니다. 비밀번호 찾기 대신 소셜 로그인 버튼을 이용해 주세요.");
-        }
-        
-        // 임시 비밀번호 설정 (데모용)
-        String tempPassword = passwordEncoder.encode("temp1234!");
-        
-        member.updatePassword(tempPassword);
-    }
-
-    /**
      * 로그아웃 상태에서의 즉시 비밀번호 재설정
      */
     @Transactional
     public void resetPasswordDirect(com.kuji.backend.domain.member.dto.DirectResetPasswordRequest request) {
-        // 1. 회원 정보 조회
+        if (request == null || request.email() == null || request.phoneNumber() == null || request.verificationCode() == null) {
+            throw new IllegalArgumentException("이메일, 휴대폰 번호, 인증번호를 모두 입력해 주세요.");
+        }
+        com.kuji.backend.global.security.PasswordPolicy.validate(request.newPassword());
+        // 1. 휴대폰 인증을 먼저 확인해, 인증 없이 이메일·번호 조합으로 가입 여부를 알아내지 못하게 한다.
+        smsVerificationService.verifyCode(request.phoneNumber(), request.verificationCode());
         Member member = memberRepository.findByEmailAndPhoneNumber(request.email(), request.phoneNumber())
                 .orElseThrow(() -> new IllegalArgumentException("일치하는 회원 정보가 없습니다."));
 
@@ -551,9 +541,6 @@ public class MemberService {
         if (member.getSocialType() != null && member.getSocialType() != SocialType.LOCAL) {
             throw new IllegalArgumentException("해당 계정은 " + member.getSocialType().name() + " 간편 로그인으로 가입된 계정입니다. 비밀번호 찾기 대신 소셜 로그인 버튼을 이용해 주세요.");
         }
-
-        // 3. 휴대폰 인증번호 검증 (유효하지 않거나 만료된 경우 예외 발생)
-        smsVerificationService.verifyCode(request.phoneNumber(), request.verificationCode());
 
         // 4. 새 비밀번호 인코딩 및 강제 덮어쓰기
         String newEncodedPassword = passwordEncoder.encode(request.newPassword());
@@ -579,6 +566,7 @@ public class MemberService {
         if (member.getPassword() == null || !passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
             throw new IllegalArgumentException("기존 비밀번호가 일치하지 않습니다.");
         }
+        com.kuji.backend.global.security.PasswordPolicy.validate(request.newPassword());
 
         String newEncodedPassword = passwordEncoder.encode(request.newPassword());
         member.updatePassword(newEncodedPassword);

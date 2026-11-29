@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 "/api/members/login/naver", "/api/members/login/google", "/error", "/ws/**")
                         .permitAll()
                         .requestMatchers("/api/members/refresh", "/api/members/check-email", "/api/members/find-id",
-                                "/api/members/send-sms", "/api/members/verify-sms", "/api/members/reset-password")
+                                "/api/members/send-sms", "/api/members/verify-sms", "/api/members/reset-password/direct")
                         .permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/kuji/seller")
                         .hasAnyRole("BIZ", "ADMIN")
@@ -73,6 +73,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/marketing/**", "/api/ops/**").hasRole("ADMIN")
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN") // 💡 관리자 전용 경로 추가!
+                        // 운영 지표(메트리크·상세 상태)는 관리자만. 헬스체크는 상태(UP/DOWN)만 공개한다.
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtUtil), UsernamePasswordAuthenticationFilter.class);
 

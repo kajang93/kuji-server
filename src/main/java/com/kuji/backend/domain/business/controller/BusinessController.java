@@ -36,7 +36,7 @@ public class BusinessController {
     @PostMapping("/verify-number")
     public ResponseEntity<java.util.Map<String, Object>> verifyNumber(@RequestBody java.util.Map<String, String> body,
             jakarta.servlet.http.HttpServletRequest httpRequest) {
-        String ip = java.util.Optional.ofNullable(httpRequest.getHeader("X-Forwarded-For")).map(v -> v.split(",")[0].trim()).orElse(httpRequest.getRemoteAddr());
+        String ip = com.kuji.backend.global.security.ClientIp.of(httpRequest);
         long now = System.currentTimeMillis();
         java.util.Deque<Long> calls = verifyCalls.computeIfAbsent(ip, key -> new java.util.ArrayDeque<>());
         synchronized (calls) {

@@ -17,6 +17,10 @@ public class MemberController {
 
     private final MemberService memberService;
     private final com.kuji.backend.domain.member.service.SmsVerificationService smsVerificationService;
+    private final com.kuji.backend.global.security.RequestLimiter limiter;
+
+    private static final java.time.Duration LOGIN_WINDOW = java.time.Duration.ofMinutes(15);
+    private static final String LOGIN_BLOCKED = "로그인 시도가 너무 많아요. 15분 후 다시 시도해 주세요.";
 
     /**
      * 일반(LOCAL) 회원 가입 API
@@ -37,8 +41,23 @@ public class MemberController {
      * 일반(LOCAL) 회원 로그인 API
      */
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        LoginResponse response = memberService.login(request);
+    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        // 비밀번호 무차별 대입 방지: 계정당 15분에 10회, IP당 15분에 30회 실패하면 잠시 막는다.
+        String ip = com.kuji.backend.global.security.ClientIp.of(httpRequest);
+        String email = request == null || request.email() == null ? "" : request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        String emailKey = "login:email:" + email;
+        String ipKey = "login:ip:" + ip;
+        limiter.checkNotBlocked(emailKey, 10, LOGIN_WINDOW, LOGIN_BLOCKED);
+        limiter.checkNotBlocked(ipKey, 30, LOGIN_WINDOW, LOGIN_BLOCKED);
+        LoginResponse response;
+        try {
+            response = memberService.login(request);
+        } catch (RuntimeException e) {
+            limiter.recordFailure(emailKey, LOGIN_WINDOW);
+            limiter.recordFailure(ipKey, LOGIN_WINDOW);
+            throw e;
+        }
+        limiter.reset(emailKey);
         ResponseCookie cookie = createRefreshTokenCookie(response.getRefreshToken());
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
@@ -188,7 +207,11 @@ public class MemberController {
      * 인증문자 발송 API
      */
     @PostMapping("/send-sms")
-    public ResponseEntity<String> sendSms(@RequestBody java.util.Map<String, String> request) {
+    public ResponseEntity<String> sendSms(@RequestBody java.util.Map<String, String> request, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        // 여러 번호로 문자를 보내 요금을 키우는 남용 방지: IP당 1시간 10회, 하루 30회
+        String ip = com.kuji.backend.global.security.ClientIp.of(httpRequest);
+        limiter.acquire("sms:hour:" + ip, 10, java.time.Duration.ofHours(1), "인증 문자 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.");
+        limiter.acquire("sms:day:" + ip, 30, java.time.Duration.ofDays(1), "오늘 인증 문자 요청 횟수를 초과했어요. 내일 다시 시도해 주세요.");
         String phoneNumber = request.get("phoneNumber");
         if (phoneNumber == null || phoneNumber.isBlank()) {
             return ResponseEntity.badRequest().body("전화번호가 필요합니다.");
@@ -201,7 +224,8 @@ public class MemberController {
      * 7. 문자 인증번호 검증 API (회원가입 용)
      */
     @PostMapping("/verify-sms")
-    public ResponseEntity<?> verifySms(@RequestBody java.util.Map<String, String> request) {
+    public ResponseEntity<?> verifySms(@RequestBody java.util.Map<String, String> request, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        limiter.acquire("verify:" + com.kuji.backend.global.security.ClientIp.of(httpRequest), 30, java.time.Duration.ofHours(1), "인증 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.");
         String phoneNumber = request.get("phoneNumber");
         String code = request.get("code");
         if (phoneNumber == null || code == null) {
@@ -223,25 +247,18 @@ public class MemberController {
      * 아이디 찾기 API (전화번호와 인증번호로 조회)
      */
     @PostMapping("/find-id")
-    public ResponseEntity<FindIdResponse> findId(@RequestBody FindIdRequest request) {
+    public ResponseEntity<FindIdResponse> findId(@RequestBody FindIdRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        limiter.acquire("verify:" + com.kuji.backend.global.security.ClientIp.of(httpRequest), 30, java.time.Duration.ofHours(1), "인증 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.");
         String fullEmail = memberService.findId(request.phoneNumber(), request.verificationCode(), request.type());
         return ResponseEntity.ok(new FindIdResponse(fullEmail));
-    }
-
-    /**
-     * 비밀번호 초기화 API (이메일 + 전화번호 일치 시 임시 비밀번호로 변경)
-     */
-    @PostMapping("/reset-password")
-    public ResponseEntity<Void> resetPassword(@RequestBody ResetPasswordRequest request) {
-        memberService.resetPassword(request.email(), request.phoneNumber());
-        return ResponseEntity.ok().build();
     }
 
     /**
      * 로그아웃 상태에서의 즉시 비밀번호 재설정 API
      */
     @PostMapping("/reset-password/direct")
-    public ResponseEntity<String> resetPasswordDirect(@RequestBody DirectResetPasswordRequest request) {
+    public ResponseEntity<String> resetPasswordDirect(@RequestBody DirectResetPasswordRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        limiter.acquire("verify:" + com.kuji.backend.global.security.ClientIp.of(httpRequest), 30, java.time.Duration.ofHours(1), "인증 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.");
         memberService.resetPasswordDirect(request);
         return ResponseEntity.ok("비밀번호가 성공적으로 재설정되었습니다.");
     }

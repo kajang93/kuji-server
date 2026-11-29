@@ -67,7 +67,9 @@ management:
         include: health, info, prometheus
   endpoint:
     health:
-      show-details: always
+      # DB·디스크 등 내부 정보는 관리자에게만 보여준다
+      show-details: when-authorized
+      roles: ADMIN
   prometheus:
     metrics:
       export:
