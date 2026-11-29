@@ -512,7 +512,7 @@ public class MemberService {
         return members.stream()
                 .filter(m -> m.getEmail() != null && !m.getEmail().isBlank())
                 .map(m -> {
-                    String socialLabel = m.getSocialType() == SocialType.LOCAL ? " (일반 가입)" : " [" + m.getSocialType().name() + " 간편가입]";
+                    String socialLabel = m.getSocialType() == null || m.getSocialType() == SocialType.LOCAL ? " (일반 가입)" : " [" + m.getSocialType().name() + " 간편가입]";
                     String recentLabel = (m.equals(mostRecentMember) && memberCount > 1) ? " ⭐(최근 접속)" : "";
                     return m.getEmail() + socialLabel + recentLabel;
                 })
@@ -528,7 +528,7 @@ public class MemberService {
                 .orElseThrow(() -> new IllegalArgumentException("일치하는 회원 정보가 없습니다."));
         
         // 💡 실무 표준 적용: 소셜 로그인 계정은 비밀번호 재설정을 원천 차단
-        if (member.getSocialType() != SocialType.LOCAL) {
+        if (member.getSocialType() != null && member.getSocialType() != SocialType.LOCAL) {
             throw new IllegalArgumentException("해당 계정은 " + member.getSocialType().name() + " 간편 로그인으로 가입된 계정입니다. 비밀번호 찾기 대신 소셜 로그인 버튼을 이용해 주세요.");
         }
         
@@ -548,7 +548,7 @@ public class MemberService {
                 .orElseThrow(() -> new IllegalArgumentException("일치하는 회원 정보가 없습니다."));
 
         // 2. 소셜 로그인 여부 확인
-        if (member.getSocialType() != SocialType.LOCAL) {
+        if (member.getSocialType() != null && member.getSocialType() != SocialType.LOCAL) {
             throw new IllegalArgumentException("해당 계정은 " + member.getSocialType().name() + " 간편 로그인으로 가입된 계정입니다. 비밀번호 찾기 대신 소셜 로그인 버튼을 이용해 주세요.");
         }
 
@@ -568,8 +568,12 @@ public class MemberService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new IllegalArgumentException("회원 정보를 찾을 수 없습니다."));
 
-        if (member.getSocialType() != SocialType.LOCAL) {
+        // DB에서 직접 만든 관리자처럼 가입 방식 값이 비어 있어도 비밀번호가 있으면 이메일 계정으로 본다.
+        if (member.getSocialType() != null && member.getSocialType() != SocialType.LOCAL) {
             throw new IllegalArgumentException("해당 계정은 " + member.getSocialType().name() + " 간편 로그인으로 가입된 계정입니다. 비밀번호 변경이 불가능합니다.");
+        }
+        if (request == null || request.currentPassword() == null || request.newPassword() == null) {
+            throw new IllegalArgumentException("현재 비밀번호와 새 비밀번호를 입력해 주세요.");
         }
 
         if (member.getPassword() == null || !passwordEncoder.matches(request.currentPassword(), member.getPassword())) {

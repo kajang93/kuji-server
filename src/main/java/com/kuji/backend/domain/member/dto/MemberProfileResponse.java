@@ -22,7 +22,9 @@ public record MemberProfileResponse(
         java.time.LocalDateTime createdAt,
         String businessStatus,
         String businessRejectReason,
-        boolean isActive) {
+        boolean isActive,
+        // 이메일·비밀번호로 로그인하는 계정이면 true (간편 로그인 계정은 비밀번호 변경 대상이 아니다)
+        boolean passwordLogin) {
 
     public static MemberProfileResponse from(Member member) {
         return new MemberProfileResponse(
@@ -39,6 +41,7 @@ public record MemberProfileResponse(
                 member.getCreatedAt(),
                 member.getBusinessInfo() == null ? null : member.getBusinessInfo().getStatus().name(),
                 member.getBusinessInfo() == null ? null : member.getBusinessInfo().getRejectReason(),
-                member.getRole() != RoleType.BIZ || (member.getBusinessInfo() != null && member.getBusinessInfo().getStatus() == com.kuji.backend.domain.member.enums.BusinessStatus.APPROVED));
+                member.getRole() != RoleType.BIZ || (member.getBusinessInfo() != null && member.getBusinessInfo().getStatus() == com.kuji.backend.domain.member.enums.BusinessStatus.APPROVED),
+                (member.getSocialType() == null || member.getSocialType() == com.kuji.backend.domain.member.enums.SocialType.LOCAL) && member.getPassword() != null);
     }
 }
