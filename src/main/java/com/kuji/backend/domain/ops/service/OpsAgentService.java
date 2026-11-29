@@ -126,13 +126,20 @@ public class OpsAgentService {
         }
     }
 
+    // 승인 링크 토큰은 시간차 공격으로 추측하지 못하게 고정 시간 비교한다.
+    private static boolean tokenMatches(String expected, String actual) {
+        if (expected == null || actual == null) return false;
+        return java.security.MessageDigest.isEqual(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                actual.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     @Transactional
     public String approveIncident(String incidentId, String token) {
         Optional<OpsIncident> optionalIncident = opsIncidentRepository.findById(incidentId);
         if (optionalIncident.isEmpty()) return "❌ 존재하지 않는 안건입니다.";
         
         OpsIncident incident = optionalIncident.get();
-        if (!incident.getToken().equals(token)) return "❌ 잘못된 접근입니다 (토큰 불일치).";
+        if (!tokenMatches(incident.getToken(), token)) return "❌ 잘못된 접근입니다 (토큰 불일치).";
         if (!"PENDING".equals(incident.getStatus())) return "❌ 이미 처리된 안건입니다.";
         
         incident.approve();
@@ -146,7 +153,7 @@ public class OpsAgentService {
         if (optionalIncident.isEmpty()) return "❌ 존재하지 않는 안건입니다.";
         
         OpsIncident incident = optionalIncident.get();
-        if (!incident.getToken().equals(token)) return "❌ 잘못된 접근입니다 (토큰 불일치).";
+        if (!tokenMatches(incident.getToken(), token)) return "❌ 잘못된 접근입니다 (토큰 불일치).";
         if (!"PENDING".equals(incident.getStatus())) return "❌ 이미 처리된 안건입니다.";
         
         incident.reject();
