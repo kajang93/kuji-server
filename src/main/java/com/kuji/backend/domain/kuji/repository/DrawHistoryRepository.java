@@ -15,6 +15,25 @@ public interface DrawHistoryRepository extends JpaRepository<DrawHistory, Long> 
     List<DrawHistory> findAllByShipping(Shipping shipping); // 배송 꾸러미별 상품 조회용 추가
     List<DrawHistory> findTop20ByOrderByCreatedAtDesc(); // 티커용 최신 20건 조회 (기존)
 
+    // 같은 구매 요청으로 이미 만든 추첨이 있으면 재결제 없이 그대로 돌려주기 위한 조회
+    @org.springframework.data.jpa.repository.Query("SELECT d FROM DrawHistory d JOIN FETCH d.kujiItem JOIN FETCH d.kujiBoard "
+            + "WHERE d.member.id = :memberId AND d.requestKey = :requestKey ORDER BY d.id ASC")
+    List<DrawHistory> findAllByMemberIdAndRequestKey(@org.springframework.data.repository.query.Param("memberId") Long memberId,
+            @org.springframework.data.repository.query.Param("requestKey") String requestKey);
+
+    // 결제는 끝났지만 개봉하지 않은 추첨 (요청키가 있는 새 구매만 대상, 배송 등으로 진행된 건 제외)
+    @org.springframework.data.jpa.repository.Query("SELECT d FROM DrawHistory d JOIN FETCH d.kujiItem JOIN FETCH d.kujiBoard "
+            + "WHERE d.member.id = :memberId AND d.requestKey IS NOT NULL AND d.openedAt IS NULL AND d.status = :status ORDER BY d.id ASC")
+    List<DrawHistory> findUnopened(@org.springframework.data.repository.query.Param("memberId") Long memberId,
+            @org.springframework.data.repository.query.Param("status") com.kuji.backend.domain.kuji.enums.DrawStatus status);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("UPDATE DrawHistory d SET d.openedAt = :now "
+            + "WHERE d.member.id = :memberId AND d.requestKey = :requestKey AND d.openedAt IS NULL")
+    int markOpened(@org.springframework.data.repository.query.Param("memberId") Long memberId,
+            @org.springframework.data.repository.query.Param("requestKey") String requestKey,
+            @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
     // 내 당첨 내역 조회 (연관 엔티티 fetch join으로 N+1 제거)
     @org.springframework.data.jpa.repository.Query("SELECT DISTINCT d FROM DrawHistory d " +
             "JOIN FETCH d.kujiBoard b " +

@@ -49,6 +49,29 @@ public class KujiDrawController {
     }
 
     /**
+     * 결제는 끝났지만 아직 개봉하지 않은 구매 조회 API
+     * (GET /api/kuji/** 는 비로그인 허용 경로라 여기서 직접 로그인 여부를 확인한다)
+     */
+    @GetMapping("/draws/unopened")
+    public ResponseEntity<List<com.kuji.backend.domain.kuji.dto.UnopenedDrawResponse>> getUnopenedDraws(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long memberId)) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(kujiDrawService.getUnopenedDraws(memberId));
+    }
+
+    /**
+     * 개봉 연출 완료 기록 API
+     */
+    @PostMapping("/draws/opened")
+    public ResponseEntity<Void> markDrawsOpened(Authentication authentication,
+            @RequestBody com.kuji.backend.domain.kuji.dto.DrawOpenedRequest request) {
+        Long memberId = (Long) authentication.getPrincipal();
+        kujiDrawService.markDrawsOpened(memberId, request.getRequestKey());
+        return ResponseEntity.ok().build();
+    }
+
+    /**
      * 내 당첨 내역(보관함) 조회 API
      */
     @GetMapping("/draw-history/me")

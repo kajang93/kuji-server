@@ -7,6 +7,7 @@ import com.kuji.backend.domain.kuji.dto.KujiItemResponse;
 import com.kuji.backend.domain.kuji.dto.PreparePaymentRequest;
 import com.kuji.backend.domain.kuji.dto.PreparePaymentResponse;
 import com.kuji.backend.domain.kuji.dto.RecentDrawResponse;
+import com.kuji.backend.domain.kuji.dto.UnopenedDrawResponse;
 import com.kuji.backend.domain.kuji.entity.KujiBoard;
 import com.kuji.backend.domain.kuji.entity.KujiItem;
 import com.kuji.backend.domain.kuji.entity.DrawHistory;
@@ -151,6 +152,20 @@ public class KujiDrawService {
         Member member = memberRepository.findByIdWithLock(memberId)
                 .orElseThrow(() -> new IllegalArgumentException("회원을 찾을 수 없습니다."));
 
+        // 구매 묶음 키: PG는 주문번호, 포인트는 클라이언트 요청 ID (구버전 앱은 요청마다 새 키)
+        String requestKey = resolveRequestKey(request);
+        if (request.getPaymentType() == PaymentType.POINT) {
+            // 회원을 잠근 뒤 확인하므로 같은 요청이 동시에 와도 두 번 결제되지 않습니다.
+            List<DrawHistory> previous = drawHistoryRepository.findAllByMemberIdAndRequestKey(memberId, requestKey);
+            if (!previous.isEmpty()) {
+                if (!previous.get(0).getKujiBoard().getId().equals(boardId)) {
+                    throw new IllegalArgumentException("이미 처리된 구매 요청입니다. 화면을 새로고침한 뒤 다시 시도해 주세요.");
+                }
+                businessLogger.info("[DRAW_REPLAY] memberId={}, boardId={}, requestKey={}", memberId, boardId, requestKey);
+                return replayResponse(previous, boardId, requestKey);
+            }
+        }
+
         // 회원, 결제 세션, 쿠지 판 순서로 잠가 중복 승인과 재고 경합을 막습니다.
         PaymentSession session = null;
         if (request.getPaymentType() == PaymentType.PG) {
@@ -171,7 +186,7 @@ public class KujiDrawService {
                 List<KujiItemResponse> results = objectMapper.convertValue(completed.path("results"),
                         new com.fasterxml.jackson.core.type.TypeReference<List<KujiItemResponse>>() {});
                 return KujiDrawResponse.builder().results(results)
-                        .totalRemaining(completed.path("totalRemaining").intValue()).build();
+                        .totalRemaining(completed.path("totalRemaining").intValue()).requestKey(requestKey).build();
             }
         }
 
@@ -283,13 +298,13 @@ public class KujiDrawService {
 
         // 2. 잠근 쿠지 판과 상품 목록으로 추첨합니다 (SecureRandom + 감사 로그).
         // 라스트상은 일반 티켓에 포함하지 않고 마지막 일반 티켓 구매자에게만 추가합니다.
-        String drawId = request.getOrderId() != null ? request.getOrderId() : "POINT-" + UUID.randomUUID();
+        String drawId = requestKey;
         List<KujiItem> winningItems = kujiDrawPicker.pick(allItems, count, drawId, memberId, boardId);
         List<DrawHistory> drawHistories = new ArrayList<>();
 
         for (KujiItem item : winningItems) {
             DrawHistory history = DrawHistory.builder().status(DrawStatus.DRAWN).member(member)
-                    .kujiBoard(board).kujiItem(item).build();
+                    .kujiBoard(board).kujiItem(item).requestKey(requestKey).build();
             drawHistories.add(drawHistoryRepository.save(history));
             businessLogger.info("[DRAW_SUCCESS] memberId={}, boardId={}, grade={}, itemName={}",
                     memberId, boardId, item.getGrade(), item.getName());
@@ -350,15 +365,7 @@ public class KujiDrawService {
         settlementService.recordSale(member, board, savedPayment, count, totalRequiredAmount, usedPoints, drawHistories);
 
         // 5. 결과 반환
-        List<KujiItemResponse> resultDtos = new java.util.ArrayList<>();
-        for (DrawHistory history : drawHistories) {
-            KujiItemResponse dto = kujiItemService.convertToResponse(history.getKujiItem());
-            // Since DTO might be immutable, we assume it has @Data or we use a custom
-            // setter
-            // If it doesn't have a setter, we would need a new builder call
-            dto.setDrawHistoryId(history.getId());
-            resultDtos.add(dto);
-        }
+        List<KujiItemResponse> resultDtos = toResultDtos(drawHistories);
 
         int finalTotalRemain = Math.toIntExact(LastPrizeRules.remainingTickets(allItems));
 
@@ -371,9 +378,67 @@ public class KujiDrawService {
         KujiDrawResponse response = KujiDrawResponse.builder()
                 .results(resultDtos)
                 .totalRemaining(finalTotalRemain)
+                .requestKey(requestKey)
                 .build();
         if (session != null) paymentRecoveryService.complete(session, response);
         return response;
+    }
+
+    private static final java.util.regex.Pattern REQUEST_ID_PATTERN = java.util.regex.Pattern.compile("^[A-Za-z0-9-]{8,64}$");
+
+    private String resolveRequestKey(KujiDrawRequest request) {
+        if (request.getPaymentType() == PaymentType.PG) return request.getOrderId();
+        String requestId = request.getRequestId();
+        if (requestId == null || requestId.isBlank()) return "POINT-" + UUID.randomUUID(); // 구버전 앱 호환
+        if (!REQUEST_ID_PATTERN.matcher(requestId).matches()) {
+            throw new IllegalArgumentException("구매 요청 정보가 올바르지 않습니다. 화면을 새로고침한 뒤 다시 시도해 주세요.");
+        }
+        return "POINT-" + requestId;
+    }
+
+    private KujiDrawResponse replayResponse(List<DrawHistory> histories, Long boardId, String requestKey) {
+        List<KujiItemResponse> results = toResultDtos(histories);
+        int remaining = Math.toIntExact(LastPrizeRules.remainingTickets(
+                kujiItemRepository.findAllByKujiBoardIdOrderByGradeAsc(boardId)));
+        return KujiDrawResponse.builder().results(results).totalRemaining(remaining).requestKey(requestKey).build();
+    }
+
+    private List<KujiItemResponse> toResultDtos(List<DrawHistory> histories) {
+        List<KujiItemResponse> results = new ArrayList<>();
+        for (DrawHistory history : histories) {
+            KujiItemResponse dto = kujiItemService.convertToResponse(history.getKujiItem());
+            dto.setDrawHistoryId(history.getId());
+            results.add(dto);
+        }
+        return results;
+    }
+
+    /**
+     * 결제·추첨은 끝났지만 아직 개봉하지 않은 구매 목록 (오래된 순, 구매 단위로 묶음)
+     */
+    @Transactional(readOnly = true)
+    public List<UnopenedDrawResponse> getUnopenedDraws(Long memberId) {
+        java.util.Map<String, List<DrawHistory>> groups = new java.util.LinkedHashMap<>();
+        for (DrawHistory history : drawHistoryRepository.findUnopened(memberId, DrawStatus.DRAWN)) {
+            groups.computeIfAbsent(history.getRequestKey(), key -> new ArrayList<>()).add(history);
+        }
+        return groups.entrySet().stream().map(entry -> UnopenedDrawResponse.builder()
+                .requestKey(entry.getKey())
+                .boardId(entry.getValue().get(0).getKujiBoard().getId())
+                .boardTitle(entry.getValue().get(0).getKujiBoard().getTitle())
+                .results(toResultDtos(entry.getValue()))
+                .build()).toList();
+    }
+
+    /**
+     * 개봉 연출을 끝낸 구매를 개봉 완료로 기록 (본인 구매만, 여러 번 호출해도 안전)
+     */
+    @Transactional
+    public void markDrawsOpened(Long memberId, String requestKey) {
+        if (requestKey == null || requestKey.isBlank() || requestKey.length() > 80) {
+            throw new IllegalArgumentException("개봉할 구매 정보가 올바르지 않습니다.");
+        }
+        drawHistoryRepository.markOpened(memberId, requestKey, LocalDateTime.now());
     }
 
     /**
