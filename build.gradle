@@ -115,3 +115,18 @@ tasks.withType(JavaCompile) {
 bootRun {
     jvmArgs = ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8']
 }
+
+// 서버 시작 알림에 배포된 커밋을 표시하기 위해 빌드 정보에 git 커밋 해시를 남깁니다.
+def gitRevision = providers.exec {
+    commandLine 'git', 'rev-parse', '--short', 'HEAD'
+    ignoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
+
+springBoot {
+    buildInfo {
+        excludes = ['time']
+        properties {
+            additional = ['revision': gitRevision.getOrElse('')]
+        }
+    }
+}
