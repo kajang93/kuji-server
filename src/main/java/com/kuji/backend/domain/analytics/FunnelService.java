@@ -66,7 +66,7 @@ public class FunnelService {
         return new Report(days, counts, sources, members == null ? 0 : members,
                 "단계 건수는 브라우저에서 보고하며 동일 브라우저 세션·일자·항목 중복을 줄인 참고 집계입니다. 순방문자·고객별 연결 전환율이 아니고, 수집 차단·재방문·오류에 따라 차이가 있습니다. 회원 원장의 신규 가입 확정수는 별도로 표시하며 유입별 가입 완료로 추정하지 않습니다. 이름·이메일·전화·회원번호·IP·전체 URL을 저장하지 않습니다.");
     }
-    /** 일간 리포트용: 특정 날짜의 홈 진입·상품 상세 조회 건수와 홈 진입 유입 경로별 건수 (브라우저 세션 기준). */
+    /** 일간 리포트용 서비스 방문·상품 상세 조회 및 방문 유입 경로별 건수 (브라우저 세션 기준). */
     public record DailyVisits(long landingViews, long itemViews, List<SourceCount> landingSources) {}
     @Transactional(readOnly = true)
     public DailyVisits dailyVisits(LocalDate day) {

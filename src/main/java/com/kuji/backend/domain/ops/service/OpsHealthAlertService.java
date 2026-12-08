@@ -112,7 +112,10 @@ public class OpsHealthAlertService {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            restTemplate.postForEntity(slackWebhookUrl, new HttpEntity<>(Map.of("text", message.toString()), headers), String.class);
+            var response = restTemplate.postForEntity(slackWebhookUrl, new HttpEntity<>(Map.of("text", message.toString()), headers), String.class);
+            if (!response.getStatusCode().is2xxSuccessful() || !"ok".equals(response.getBody())) {
+                throw new IllegalStateException("슬랙 수신 확인을 받지 못했습니다.");
+            }
             log.info("[운영 점검] 슬랙 알림 전송 완료 (항목 {}건)", items.size());
         } catch (Exception e) {
             log.warn("[운영 점검] 슬랙 알림 전달 실패. 오류 유형={}", e.getClass().getSimpleName());

@@ -60,7 +60,7 @@ public class AiReportService {
             long newUsers = memberRepository.countMembersCreatedBetween(start, end);
             long newDraws = drawHistoryRepository.countDrawsCreatedBetween(start, end);
 
-            // 방문 수는 앱이 직접 모으는 집계(브라우저 세션·일자 단위 중복 제거)를 쓴다.
+            // 직접 진입 경로에 관계없이 앱이 모으는 브라우저 세션·일자 단위 방문 집계를 쓴다.
             String websiteStats = ownVisitStats(reportDate);
 
             String commentStats = threadsCommentStatsService.fetchDailyStats(reportDate)
@@ -93,7 +93,7 @@ public class AiReportService {
             String sources = visits.landingSources().stream()
                     .map(source -> sourceLabel(source.source()) + " " + source.count())
                     .reduce((a, b) -> a + " / " + b).orElse("없음");
-            return String.format("• 방문 (홈 진입·브라우저 세션 기준). %d회\n• 상품 상세 조회. %d회\n• 유입 경로. %s",
+            return String.format("• 방문 (브라우저 세션 기준). %d회\n• 상품 상세 조회. %d회\n• 유입 경로. %s",
                     visits.landingViews(), visits.itemViews(), sources);
         } catch (RuntimeException e) {
             log.warn("[운영 리포트] 자체 방문 집계를 조회하지 못했습니다. 오류 유형={}", e.getClass().getSimpleName());
@@ -153,6 +153,9 @@ public class AiReportService {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         Map<String, Object> body = Map.of("text", "📊 *일간 운영 리포트*\n\n" + messageText);
-        restTemplate.postForEntity(slackWebhookUrl, new HttpEntity<>(body, headers), String.class);
+        var response = restTemplate.postForEntity(slackWebhookUrl, new HttpEntity<>(body, headers), String.class);
+        if (!response.getStatusCode().is2xxSuccessful() || !"ok".equals(response.getBody())) {
+            throw new IllegalStateException("슬랙 수신 확인을 받지 못했습니다.");
+        }
     }
 }

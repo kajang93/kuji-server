@@ -77,6 +77,14 @@ def deploy(artifact, target, checksum, revision, policy_path, service='kuji-serv
     with zipfile.ZipFile(artifact) as archive:
         if not any(name.startswith('BOOT-INF/classes/') for name in archive.namelist()) or archive.testzip() is not None:
             raise ValueError('실행할 Spring Boot JAR 구조가 올바르지 않습니다.')
+        metadata_path = next((name for name in ('META-INF/build-info.properties',
+                             'BOOT-INF/classes/META-INF/build-info.properties') if name in archive.namelist()), None)
+        if metadata_path is None:
+            raise ValueError('서버 빌드의 커밋 정보가 없습니다. 승인된 소스로 다시 빌드해 주세요.')
+        metadata = dict(line.split('=', 1) for line in archive.read(metadata_path).decode('utf-8').splitlines()
+                        if line and not line.startswith('#') and '=' in line)
+        if metadata.get('build.revision') != revision:
+            raise ValueError('서버 빌드와 승인된 커밋이 다릅니다. 기존 서버를 유지합니다.')
     previous = target.stat()
     owner = (previous.st_uid, previous.st_gid)
     backup_root.mkdir(parents=True, exist_ok=True, mode=0o700)
