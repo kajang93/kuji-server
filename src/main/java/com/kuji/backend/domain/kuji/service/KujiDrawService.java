@@ -113,7 +113,8 @@ public class KujiDrawService {
         }
         
         int amount = totalOriginalAmount - pointsUsed;
-        String orderId = "KUJI-" + UUID.randomUUID().toString();
+        // 한국결제네트웍스 결제창은 주문번호를 영문·숫자 32자 이하로만 받는다.
+        String orderId = "KUJI" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
         
         String metadata = String.format(
                 "{\"type\":\"KUJI_DRAW\",\"boardId\":%d,\"count\":%d,\"pointsUsed\":%d}",
