@@ -71,8 +71,7 @@ public class PointService {
                     MAX_POINT_BALANCE, Math.max(0, MAX_POINT_BALANCE - member.getPoint())));
         }
 
-        // 한국결제네트웍스 결제창은 주문번호를 영문·숫자 32자 이하로만 받는다.
-        String orderId = "CHARGE" + UUID.randomUUID().toString().replace("-", "").substring(0, 26);
+        String orderId = "CHARGE-" + UUID.randomUUID().toString();
         int bonusPoints = calculateBonusPoints(request.getAmount());
 
         PaymentSession session = PaymentSession.builder()
