@@ -37,8 +37,8 @@ public class AiReportService {
     @Value("${gemini.api-key}")
     private String geminiKey;
 
-    @Value("${gemini.model}")
-    private String geminiModel;
+    @Value("${gemini.report-model:gemini-flash-lite-latest}")
+    private String reportModel;
 
     @Value("${slack.webhook-url}")
     private String slackWebhookUrl;
@@ -117,7 +117,7 @@ public class AiReportService {
             return "AI 요약이 설정되지 않아 원본 통계만 전달합니다.";
         }
 
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent";
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + reportModel + ":generateContent";
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("x-goog-api-key", geminiKey);
@@ -126,7 +126,9 @@ public class AiReportService {
                 "제공된 수치만 사용하고 뽑기 내역을 결제 건수나 매출로 해석하지 마세요. " +
                 "전일 비교나 원인 추정, 과장된 칭찬, 마케팅 제안은 하지 마세요. " +
                 "미집계 항목은 알 수 없다고 명시하세요.\n\n" + stats;
-        Map<String, Object> body = Map.of("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))));
+        Map<String, Object> body = Map.of(
+                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                "generationConfig", Map.of("maxOutputTokens", 512));
 
         try {
             Map<?, ?> responseBody = restTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class);
