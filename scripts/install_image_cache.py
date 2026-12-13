@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 공개 상품 이미지 캐시를 검사 후 설치하고 실패하면 기존 설정으로 복구합니다.
+# 공개 상품 이미지 캐시와 사이트 보안 헤더를 검사 후 설치하고 실패하면 기존 설정으로 복구합니다.
 import os
 from pathlib import Path
 import re
@@ -15,8 +15,10 @@ def install():
     source = Path(__file__).resolve().parent / "nginx"
     site = Path(sys.argv[1] if len(sys.argv) > 1 else "/etc/nginx/sites-available/default")
     text = site.read_text()
-    include = "    include /etc/nginx/snippets/kuji-public-images.conf;"
-    if include.strip() not in text:
+    includes = ["    include /etc/nginx/snippets/kuji-public-images.conf;",
+                "    include /etc/nginx/snippets/kuji-security-headers.conf;"]
+    missing = [line for line in includes if line.strip() not in text]
+    if missing:
         candidates = []
         for match in re.finditer(r"\bserver\s*\{", text):
             depth, end = 1, match.end()
@@ -30,11 +32,12 @@ def install():
         if len(candidates) != 1:
             raise SystemExit("쿠지 HTTPS 서버 설정을 하나로 식별할 수 없습니다.")
         position = candidates[0]
-        text = text[:position] + "\n" + include + text[position:]
+        text = text[:position] + "".join("\n" + line for line in missing) + text[position:]
 
     targets = {
         Path("/etc/nginx/conf.d/kuji-image-cache.conf"): (source / "kuji-image-cache.conf").read_bytes(),
         Path("/etc/nginx/snippets/kuji-public-images.conf"): (source / "kuji-public-images.conf").read_bytes(),
+        Path("/etc/nginx/snippets/kuji-security-headers.conf"): (source / "kuji-security-headers.conf").read_bytes(),
         site: text.encode(),
     }
     previous = {path: path.read_bytes() if path.exists() else None for path in targets}
