@@ -17,7 +17,8 @@ import java.time.LocalDateTime;
 @Table(name = "drawhistory", indexes = {
         @Index(name = "idx_drawhistory_member_created", columnList = "member_id, created_at"),
         @Index(name = "idx_drawhistory_board", columnList = "kuji_board_id"),
-        @Index(name = "idx_drawhistory_created", columnList = "created_at")
+        @Index(name = "idx_drawhistory_created", columnList = "created_at"),
+        @Index(name = "idx_drawhistory_member_request", columnList = "member_id, request_key")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -53,12 +54,22 @@ public class DrawHistory {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // 같은 구매 요청(포인트 요청 ID 또는 PG 주문번호)으로 만든 추첨을 묶는 키.
+    // 같은 키로 다시 요청하면 새로 결제하지 않고 기존 결과를 돌려준다.
+    @Column(name = "request_key", length = 80)
+    private String requestKey;
+
+    // 사용자가 개봉 연출을 끝낸 시각. null이면 미개봉이라 앱 진입 시 개봉 화면으로 복원한다.
+    @Column(name = "opened_at")
+    private LocalDateTime openedAt;
+
     @Builder
-    public DrawHistory(DrawStatus status, Member member, KujiBoard kujiBoard, KujiItem kujiItem) {
+    public DrawHistory(DrawStatus status, Member member, KujiBoard kujiBoard, KujiItem kujiItem, String requestKey) {
         this.status = (status != null) ? status : DrawStatus.DRAWN;
         this.member = member;
         this.kujiBoard = kujiBoard;
         this.kujiItem = kujiItem;
+        this.requestKey = requestKey;
     }
 
     public void setShipping(Shipping shipping) {

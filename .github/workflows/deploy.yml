@@ -50,6 +50,9 @@ jobs:
           import os
           from pathlib import Path
 
+          if os.environ.get("THREADS_ACCESS_TOKEN", "").strip().lower() in ("", "mock"):
+              raise SystemExit("Threads 자동 게시 토큰이 없어 배포를 중단합니다. 저장소 비밀값을 확인해주세요.")
+
           resources = Path("src/main/resources")
           resources.joinpath("application-secret.yml").write_text(os.environ["APPLICATION_SECRET_YML"], encoding="utf-8")
           resources.joinpath("firebase-service-account.json").write_text(os.environ["FIREBASE_SERVICE_ACCOUNT_JSON"], encoding="utf-8")
